@@ -4,13 +4,13 @@ on:
   push:
     branches: [build/ios-v2.0.1]
 concurrency:
-  group: zplay-ios-v201
+  group: zplay-ios-v201-macos15
   cancel-in-progress: true
 permissions:
   contents: read
 jobs:
   ios:
-    runs-on: macos-latest
+    runs-on: macos-15
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
