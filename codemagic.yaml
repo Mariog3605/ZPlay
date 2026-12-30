@@ -37,7 +37,7 @@ workflows:
           cd "$TORR_PLUGIN/tool/go-shim"
           git clone https://github.com/YouROK/TorrServer.git torrserver-src
           git -C torrserver-src checkout 8a69eadd28e6d243cea62ab6e37dbf55eb4eb77a
-          (cd torrserver-src && go run gen_web.go)
+          (cd torrserver-src && YARN_ENABLE_IMMUTABLE_INSTALLS=false YARN_NODE_LINKER=node-modules go run gen_web.go)
           python3 - <<'PY'
           from pathlib import Path
           p = Path('go.mod')
