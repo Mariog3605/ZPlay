@@ -59,6 +59,8 @@ workflows:
               if path.exists():
                   content = path.read_text()
                   content = re.sub(r"(IPHONEOS_DEPLOYMENT_TARGET\s*=\s*|platform\s+:ios,\s*['\"]|<key>MinimumOSVersion</key>\s*<string>)(?:[1-9]|1[0-4])\.\d+(?:\.\d+)?", r"\g<1>15.0", content)
+                  if path.name == 'Podfile':
+                      content = content.replace("config.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = '14.0'", "config.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = '15.0'")
                   path.write_text(content)
           PY
           flutter build ios --release --no-codesign --dart-define-from-file=.env --split-debug-info=build/symbols
