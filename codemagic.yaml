@@ -1,0 +1,65 @@
+workflows:
+  zplay-ios:
+    name: ZPlay v2.0.1 unsigned iOS
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    environment:
+      flutter: 3.47.4
+      xcode: latest
+    scripts:
+      - name: Build and package ZPlay
+        script: |
+          set -euo pipefail
+          git clone --branch v2.0.1 --depth 1 https://github.com/tzero86/ZPlay.git source
+          cd source
+          command -v go >/dev/null || brew install go
+          command -v npm >/dev/null || brew install node
+          export GITHUB_ENV="$PWD/build.env"
+          export GITHUB_WORKSPACE="$CM_BUILD_DIR"
+          export NODE_OPTIONS=--openssl-legacy-provider
+          set -euo pipefail
+          touch .env
+          flutter pub get
+          python3 - <<'PY'
+          import json, pathlib, urllib.parse, os
+          config = pathlib.Path('.dart_tool/package_config.json').resolve()
+          package = next(p for p in json.loads(config.read_text())['packages'] if p['name'] == 'torrserver_flutter')
+          uri = urllib.parse.urljoin(config.as_uri(), package['rootUri'])
+          root = pathlib.Path(urllib.parse.unquote(urllib.parse.urlparse(uri).path))
+          with open(os.environ['GITHUB_ENV'], 'a') as out:
+              out.write(f'TORR_PLUGIN={root}\n')
+          PY
+          source "$GITHUB_ENV"
+          set -euo pipefail
+          npm install --global yarn@1.22.22
+          cd "$TORR_PLUGIN/tool/go-shim"
+          git clone https://github.com/YouROK/TorrServer.git torrserver-src
+          git -C torrserver-src checkout 8a69eadd28e6d243cea62ab6e37dbf55eb4eb77a
+          (cd torrserver-src && go run gen_web.go)
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('go.mod')
+          p.write_text(''.join(line for line in p.read_text().splitlines(True) if not ('golang.org/x/mobile ' in line and '// indirect' in line)))
+          PY
+          go mod tidy
+          MOBILE_VERSION=$(go list -m -f '{{.Version}}' golang.org/x/mobile)
+          go install "golang.org/x/mobile/cmd/gomobile@$MOBILE_VERSION"
+          go install "golang.org/x/mobile/cmd/gobind@$MOBILE_VERSION"
+          export PATH="$(go env GOPATH)/bin:$PATH"
+          gomobile init
+          gomobile bind -target=ios/arm64 -iosversion=14.0 -tags=nosqlite -ldflags='-s -w -checklinkname=0' -trimpath -o "$TORR_PLUGIN/ios/TorrServerKit.xcframework" .
+          test -d "$TORR_PLUGIN/ios/TorrServerKit.xcframework"
+          cd "$CM_BUILD_DIR/source"
+          flutter build ios --release --no-codesign --dart-define-from-file=.env --split-debug-info=build/symbols
+          cd "$CM_BUILD_DIR/source"
+          set -euo pipefail
+          test -f build/ios/iphoneos/Runner.app/Runner
+          mkdir -p build/ios/iphoneos/Payload
+          cp -R build/ios/iphoneos/Runner.app build/ios/iphoneos/Payload/
+          (cd build/ios/iphoneos && zip -qry "$GITHUB_WORKSPACE/ZPlay-v2.0.1-iOS.ipa" Payload)
+          cd "$CM_BUILD_DIR"
+          unzip -tq ZPlay-v2.0.1-iOS.ipa
+          shasum -a 256 ZPlay-v2.0.1-iOS.ipa > ZPlay-v2.0.1-iOS.ipa.sha256
+    artifacts:
+      - ZPlay-v2.0.1-iOS.ipa
+      - ZPlay-v2.0.1-iOS.ipa.sha256
