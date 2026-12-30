@@ -31,7 +31,9 @@ workflows:
           PY
           source "$GITHUB_ENV"
           set -euo pipefail
-          npm install --global yarn@1.22.22
+          npm install --global --prefix "$CM_BUILD_DIR/.ci-node" corepack
+          export PATH="$CM_BUILD_DIR/.ci-node/bin:$PATH"
+          corepack enable --install-directory "$CM_BUILD_DIR/.ci-node/bin"
           cd "$TORR_PLUGIN/tool/go-shim"
           git clone https://github.com/YouROK/TorrServer.git torrserver-src
           git -C torrserver-src checkout 8a69eadd28e6d243cea62ab6e37dbf55eb4eb77a
