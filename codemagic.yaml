@@ -49,9 +49,18 @@ workflows:
           go install "golang.org/x/mobile/cmd/gobind@$MOBILE_VERSION"
           export PATH="$(go env GOPATH)/bin:$PATH"
           gomobile init
-          gomobile bind -target=ios/arm64 -iosversion=14.0 -tags=nosqlite -ldflags='-s -w -checklinkname=0' -trimpath -o "$TORR_PLUGIN/ios/TorrServerKit.xcframework" .
+          gomobile bind -target=ios/arm64 -iosversion=15.0 -tags=nosqlite -ldflags='-s -w -checklinkname=0' -trimpath -o "$TORR_PLUGIN/ios/TorrServerKit.xcframework" .
           test -d "$TORR_PLUGIN/ios/TorrServerKit.xcframework"
           cd "$CM_BUILD_DIR/source"
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          for path in [Path('ios/Podfile'), Path('ios/Runner.xcodeproj/project.pbxproj'), Path('ios/Flutter/AppFrameworkInfo.plist')]:
+              if path.exists():
+                  content = path.read_text()
+                  content = re.sub(r"(IPHONEOS_DEPLOYMENT_TARGET\s*=\s*|platform\s+:ios,\s*['\"]|<key>MinimumOSVersion</key>\s*<string>)(?:[1-9]|1[0-4])\.\d+(?:\.\d+)?", r"\g<1>15.0", content)
+                  path.write_text(content)
+          PY
           flutter build ios --release --no-codesign --dart-define-from-file=.env --split-debug-info=build/symbols
           cd "$CM_BUILD_DIR/source"
           set -euo pipefail
