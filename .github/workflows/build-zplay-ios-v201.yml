@@ -1,8 +1,8 @@
 name: Build ZPlay iOS v2.0.1
 on:
+  workflow_dispatch:
   push:
     branches: [build/ios-v2.0.1]
-  workflow_dispatch:
 concurrency:
   group: zplay-ios-v201
   cancel-in-progress: true
@@ -10,7 +10,8 @@ permissions:
   contents: read
 jobs:
   ios:
-    runs-on: macos-26
+    runs-on: macos-latest
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
         with:
@@ -20,13 +21,16 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.47.4'
+          channel: stable
+          cache: false
       - uses: actions/setup-go@v5
         with:
           go-version: stable
+          cache: false
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
-      - name: Resolve dependencies and rebuild TorrServerKit
+          node-version: '22'
+      - name: Fetch dependencies and locate shim
         shell: bash
         run: |
           set -euo pipefail
@@ -41,6 +45,11 @@ jobs:
           with open(os.environ['GITHUB_ENV'], 'a') as out:
               out.write(f'TORR_PLUGIN={root}\n')
           PY
+      - name: Rebuild TorrServerKit
+        shell: bash
+        env:
+          NODE_OPTIONS: --openssl-legacy-provider
+        run: |
           set -euo pipefail
           npm install --global yarn@1.22.22
           cd "$TORR_PLUGIN/tool/go-shim"
@@ -60,10 +69,11 @@ jobs:
           gomobile init
           gomobile bind -target=ios/arm64 -iosversion=14.0 -tags=nosqlite -ldflags='-s -w -checklinkname=0' -trimpath -o "$TORR_PLUGIN/ios/TorrServerKit.xcframework" .
           test -d "$TORR_PLUGIN/ios/TorrServerKit.xcframework"
-      - name: Build and package IPA
+      - name: Build unsigned iOS app
+        run: flutter build ios --release --no-codesign --dart-define-from-file=.env --split-debug-info=build/symbols
+      - name: Package IPA
         shell: bash
         run: |
-          flutter build ios --release --no-codesign --dart-define-from-file=.env --split-debug-info=build/symbols
           set -euo pipefail
           test -f build/ios/iphoneos/Runner.app/Runner
           mkdir -p build/ios/iphoneos/Payload
@@ -78,3 +88,4 @@ jobs:
             ZPlay-v2.0.1-iOS.ipa
             ZPlay-v2.0.1-iOS.ipa.sha256
           if-no-files-found: error
+          retention-days: 14
